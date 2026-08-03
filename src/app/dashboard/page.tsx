@@ -18,6 +18,7 @@ import { RevenueChart } from "@/components/dashboard/RevenueChart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { cn } from "@/lib/utils";
 import type { AnalyticsSummary, Order } from "@/lib/data";
+import { liveProductCount } from "@/lib/stripe-products";
 
 const STATUS_STYLES: Record<string, string> = {
   pending: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300",
@@ -142,6 +143,30 @@ export default function DashboardPage() {
       ) : (
         analytics && (
           <>
+            {/* Live on Stripe banner */}
+            <div className="flex flex-col gap-3 rounded-xl border border-green-300 bg-green-50 p-4 dark:border-green-800/60 dark:bg-green-900/20 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-green-600 text-white">
+                  <ShoppingCart className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                    {liveProductCount} products now live on Stripe — start selling
+                  </p>
+                  <p className="text-xs text-gray-600 dark:text-gray-300">
+                    Real payment links are active. Share product pages to start taking orders.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/dashboard/products"
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-700"
+              >
+                View live products
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
             {/* Stat cards */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <StatsCard

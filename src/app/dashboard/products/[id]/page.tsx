@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { ArrowLeft, Package, DollarSign, TrendingUp, Boxes, Truck, CalendarDays, Tag, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Package, DollarSign, TrendingUp, Boxes, Truck, CalendarDays, Tag, RefreshCw, CheckCircle2, ExternalLink } from "lucide-react";
 import type { Product } from "@/lib/data";
+import { getStripeProduct } from "@/lib/stripe-products";
 
 const CATEGORY_STYLES: Record<string, string> = {
   tech: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
@@ -21,7 +22,8 @@ const STATUS_STYLES: Record<string, string> = {
 
 export default function ProductDetailPage() {
   const params = useParams<{ id: string }>();
-  const id = params.id;
+  // Accept both the full mock ID ("prod-001") and the numeric shorthand ("1").
+  const id = params.id.startsWith("prod-") ? params.id : `prod-${params.id.padStart(3, "0")}`;
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +97,7 @@ export default function ProductDetailPage() {
   }
 
   const profit = Math.round((product.price - product.cost) * 100) / 100;
+  const stripe = getStripeProduct(product.id);
 
   const stats = [
     { label: "Cost", value: `$${product.cost.toFixed(2)}`, icon: DollarSign, color: "text-gray-600 dark:text-gray-300", bg: "bg-gray-100 dark:bg-gray-700" },
@@ -138,6 +141,38 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
+      {/* Live on Stripe CTA */}
+      {stripe && (
+        <div className="flex flex-col gap-4 rounded-xl border border-green-300 bg-green-50 p-5 dark:border-green-800 dark:bg-green-900/20 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-green-600 text-white">
+              <CheckCircle2 className="h-5 w-5" />
+            </span>
+            <div>
+              <span className="inline-block rounded-full bg-green-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+                Live on Stripe
+              </span>
+              <p className="mt-1.5 text-sm text-gray-700 dark:text-gray-300">
+                This product has a real Stripe payment link and is ready to sell. Customers pay{" "}
+                <span className="font-semibold text-gray-900 dark:text-gray-100">
+                  ${stripe.price.toFixed(2)}
+                </span>{" "}
+                via Stripe Checkout.
+              </p>
+            </div>
+          </div>
+          <a
+            href={stripe.paymentLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900 sm:w-auto"
+          >
+            Buy Now
+            <ArrowRight className="h-5 w-5" />
+          </a>
+        </div>
+      )}
+
       {/* Key numbers */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
@@ -170,6 +205,18 @@ export default function ProductDetailPage() {
               <span className="text-gray-500 dark:text-gray-400">Selling price</span>
               <span className="font-medium text-gray-900 dark:text-gray-100">${product.price.toFixed(2)}</span>
             </div>
+            {stripe && (
+              <div className="flex items-center justify-between border-b border-gray-100 pb-2 dark:border-gray-700">
+                <span className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
+                  Stripe live price
+                  <ExternalLink className="h-3 w-3 text-gray-400" />
+                </span>
+                <span className="font-semibold text-green-600 dark:text-green-400">
+                  ${stripe.price.toFixed(2)}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between border-b border-gray-100 pb-2 dark:border-gray-700">
               <span className="text-gray-500 dark:text-gray-400">Profit (price − cost)</span>
               <span className="font-semibold text-green-600 dark:text-green-400">${profit.toFixed(2)}</span>

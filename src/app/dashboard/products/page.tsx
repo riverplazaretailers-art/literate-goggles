@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/Card";
 import { cn } from "@/lib/utils";
-import { Package, TrendingUp, CheckCircle2, FileText, Search } from "lucide-react";
+import { Package, TrendingUp, CheckCircle2, FileText, Search, ShoppingCart } from "lucide-react";
+import { isLiveOnStripe } from "@/lib/stripe-products";
 
 type Category = "all" | "tech" | "health" | "home";
 type Status = "all" | "active" | "draft" | "archived";
@@ -242,15 +243,30 @@ export default function ProductsPage() {
                   {filtered.map((p) => (
                     <tr
                       key={p.id}
-                      className="border-b border-gray-100 transition-colors last:border-0 hover:bg-gray-50 dark:border-gray-700/60 dark:hover:bg-gray-700/40"
+                      className={cn(
+                        "border-b border-gray-100 transition-colors last:border-0 hover:bg-gray-50 dark:border-gray-700/60 dark:hover:bg-gray-700/40",
+                        isLiveOnStripe(p.id) &&
+                          "bg-green-50/50 hover:bg-green-50 dark:bg-green-900/10 dark:hover:bg-green-900/20",
+                      )}
                     >
                       <td className="px-5 py-3">
-                        <Link
-                          href={`/dashboard/products/${p.id}`}
-                          className="font-medium text-gray-900 hover:text-blue-600 dark:text-gray-100 dark:hover:text-blue-400"
-                        >
-                          {p.name}
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/dashboard/products/${p.id}`}
+                            className="font-medium text-gray-900 hover:text-blue-600 dark:text-gray-100 dark:hover:text-blue-400"
+                          >
+                            {p.name}
+                          </Link>
+                          {isLiveOnStripe(p.id) && (
+                            <span
+                              title="Live on Stripe — real payment link active"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+                            >
+                              <ShoppingCart className="h-3 w-3" />
+                              Buy
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-gray-400 dark:text-gray-500">{p.id}</p>
                       </td>
                       <td className="px-5 py-3">
@@ -264,7 +280,14 @@ export default function ProductsPage() {
                         </span>
                       </td>
                       <td className="px-5 py-3 text-gray-700 dark:text-gray-300">${p.cost.toFixed(2)}</td>
-                      <td className="px-5 py-3 font-medium text-gray-900 dark:text-gray-100">
+                      <td
+                        className={cn(
+                          "px-5 py-3 font-medium",
+                          isLiveOnStripe(p.id)
+                            ? "text-green-700 dark:text-green-400"
+                            : "text-gray-900 dark:text-gray-100",
+                        )}
+                      >
                         ${p.price.toFixed(2)}
                       </td>
                       <td className="px-5 py-3">
