@@ -7,6 +7,7 @@ import {
   getNicheSuggestions,
   getGeneralResponse,
 } from "@/lib/ai/prompts";
+import { isRealAI, askAI, getSystemPromptForIntent } from "@/lib/ai/openai";
 
 // ── Intent detection from user message ──
 
@@ -137,6 +138,32 @@ function detectIntent(lastMessage: string): DetectedIntent {
   return { type: "general", params: {} };
 }
 
+// ── Mock response generation (fallback) ──
+
+function generateMockResponse(intent: DetectedIntent, lastMessage: string): string {
+  switch (intent.type) {
+    case "product_description":
+      return getProductDescription(
+        intent.params.productName || undefined,
+        intent.params.category || undefined,
+      );
+    case "ad_script":
+      return getAdScript(
+        intent.params.productName || undefined,
+        intent.params.platform || undefined,
+      );
+    case "trending_products":
+      return getTrendingProducts(intent.params.category || undefined);
+    case "analytics_insight":
+      return getAnalyticsInsight(intent.params.metric || undefined);
+    case "niche_suggestion":
+      return getNicheSuggestions();
+    case "general":
+    default:
+      return getGeneralResponse(lastMessage);
+  }
+}
+
 // ── Route Handler ──
 
 export async function POST(req: NextRequest) {
@@ -165,39 +192,26 @@ export async function POST(req: NextRequest) {
 
     // Detect intent and generate response
     const intent = detectIntent(lastMessage);
+    const useRealAI = isRealAI();
     let responseContent: string;
 
-    switch (intent.type) {
-      case "product_description":
-        responseContent = getProductDescription(
-          intent.params.productName || undefined,
-          intent.params.category || undefined,
-        );
-        break;
-      case "ad_script":
-        responseContent = getAdScript(
-          intent.params.productName || undefined,
-          intent.params.platform || undefined,
-        );
-        break;
-      case "trending_products":
-        responseContent = getTrendingProducts(intent.params.category || undefined);
-        break;
-      case "analytics_insight":
-        responseContent = getAnalyticsInsight(intent.params.metric || undefined);
-        break;
-      case "niche_suggestion":
-        responseContent = getNicheSuggestions();
-        break;
-      case "general":
-      default:
-        responseContent = getGeneralResponse(lastMessage);
-        break;
-    }
+    if (useRealAI) {
+      // Real LLM call — natural latency, so no artificial delay is applied.
+      try {
+        responseContent = await askAI(getSystemPromptForIntent(intent.type), lastMessage);
+      } catch (error) {
+        // Rate limit, network error, etc. — fall back to the mock generator
+        // for this intent so the user never sees an error.
+        console.error("OpenAI request failed, falling back to mock:", error);
+        responseContent = generateMockResponse(intent, lastMessage);
+      }
+    } else {
+      responseContent = generateMockResponse(intent, lastMessage);
 
-    // Artificial delay to simulate LLM processing (200–500ms)
-    const delay = 200 + Math.floor(Math.random() * 300);
-    await new Promise((resolve) => setTimeout(resolve, delay));
+      // Artificial delay to simulate LLM processing (200–500ms)
+      const delay = 200 + Math.floor(Math.random() * 300);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
 
     // Return in Vercel AI SDK-compatible format
     return NextResponse.json({
