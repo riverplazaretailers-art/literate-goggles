@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+/* Class-based dark mode for next-themes (Tailwind v4 needs this custom variant
+   so `dark:` utilities respond to the `.dark` class, not just prefers-color-scheme). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+.dark {
+  --background: #0a0a0a;
+  --foreground: #ededed;
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+}
