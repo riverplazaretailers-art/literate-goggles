@@ -578,3 +578,22 @@ export const mockEmailCampaigns: EmailCampaign[] = [
 </html>`,
   },
 ];
+
+// ── Sent email history ──
+// Sent emails are appended at runtime (see src/app/api/emails/route.ts).
+// `mockSentEmails` seeds the in-memory history and is also persisted to a
+// JSON file (data/sent-emails.json) so sends survive server restarts.
+export interface SentEmail {
+  id: string;
+  campaignId: string;
+  campaignName: string;
+  to: string;
+  subject: string;
+  sentAt: string; // ISO timestamp
+  status: "sent" | "failed";
+  simulated?: boolean;
+  messageId?: string;
+  error?: string;
+}
+
+export const mockSentEmails: SentEmail[] = [];

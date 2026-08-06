@@ -23,6 +23,8 @@ yarn-error.log*
 # env
 .env
 .env*.local
+# runtime data (sent email history etc.)
+data/
 
 # IDE
 .vscode/

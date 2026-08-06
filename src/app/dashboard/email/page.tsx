@@ -18,11 +18,15 @@ import {
   Zap,
   BarChart3,
   RefreshCw,
+  Loader2,
+  CheckCircle2,
+  AlertTriangle,
+  Inbox,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { StatsCard } from "@/components/dashboard/StatsCard";
 import { cn } from "@/lib/utils";
-import type { EmailCampaign } from "@/lib/data";
+import type { EmailCampaign, SentEmail } from "@/lib/data";
 
 // ── Type config ──
 const typeConfig: Record<
@@ -89,14 +93,39 @@ export default function EmailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // ── Send-test state ──
+  const [sendModal, setSendModal] = useState<EmailCampaign | null>(null);
+  const [recipient, setRecipient] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sentHistory, setSentHistory] = useState<SentEmail[]>([]);
+  const [toast, setToast] = useState<{
+    type: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
+
+  const showToast = useCallback(
+    (type: "success" | "error" | "info", message: string) => {
+      setToast({ type, message });
+      window.setTimeout(() => setToast(null), 5000);
+    },
+    []
+  );
+
   const load = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch("/api/emails");
-      if (!res.ok) throw new Error(`API responded with ${res.status}`);
-      const data = await res.json();
+      const [campaignsRes, sentRes] = await Promise.all([
+        fetch("/api/emails"),
+        fetch("/api/emails/sent"),
+      ]);
+      if (!campaignsRes.ok) throw new Error(`API responded with ${campaignsRes.status}`);
+      const data = await campaignsRes.json();
       setCampaigns(data.campaigns ?? []);
+      if (sentRes.ok) {
+        const sentData = await sentRes.json();
+        setSentHistory(sentData.sent ?? []);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load email campaigns");
     } finally {
@@ -107,6 +136,41 @@ export default function EmailPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // ── Send a test email for a campaign ──
+  const handleSendTest = useCallback(async () => {
+    if (!sendModal) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(recipient.trim())) {
+      showToast("error", "Please enter a valid recipient email address");
+      return;
+    }
+    setSending(true);
+    try {
+      const res = await fetch("/api/emails", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId: sendModal.id, to: recipient.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast("error", data.error ?? `Send failed (HTTP ${res.status})`);
+        return;
+      }
+      showToast(
+        data.simulated ? "info" : "success",
+        data.simulated
+          ? `Test email recorded (simulated) — connect EMAIL_API_URL for real delivery`
+          : `Test email sent to ${recipient.trim()}`
+      );
+      if (data.sent) setSentHistory((prev) => [data.sent, ...prev]);
+      setSendModal(null);
+      setRecipient("");
+    } catch (e) {
+      showToast("error", e instanceof Error ? e.message : "Failed to send test email");
+    } finally {
+      setSending(false);
+    }
+  }, [sendModal, recipient, showToast]);
 
   // ── Computed stats ──
   const stats = useMemo(() => {
@@ -133,6 +197,7 @@ export default function EmailPage() {
     : null;
 
   return (
+    <>
     <div className="space-y-6">
       {/* Page header */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -368,12 +433,25 @@ export default function EmailPage() {
                   </p>
 
                   {/* View Template button */}
-                  <button className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-750">
-                    <Eye className="h-4 w-4" />
-                    {expandedId === campaign.id
-                      ? "Hide Template"
-                      : "View Template"}
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-750">
+                      <Eye className="h-4 w-4" />
+                      {expandedId === campaign.id
+                        ? "Hide Template"
+                        : "View Template"}
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRecipient("");
+                        setSendModal(campaign);
+                      }}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                    >
+                      <Send className="h-4 w-4" />
+                      Send Test
+                    </button>
+                  </div>
                 </CardContent>
               </Card>
             );
@@ -560,8 +638,171 @@ export default function EmailPage() {
           );
         })}
       </div>
+      {/* ── Sent history ── */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Inbox className="h-4 w-4 text-blue-600" />
+            Test Send History
+          </CardTitle>
+          <span className="text-xs text-gray-400 dark:text-gray-500">
+            {sentHistory.length} recorded
+          </span>
+        </CardHeader>
+        <CardContent>
+          {sentHistory.length === 0 ? (
+            <p className="py-6 text-center text-sm text-gray-400 dark:text-gray-500">
+              No test emails sent yet. Click <span className="font-medium text-blue-600">Send Test</span> on any campaign to record one.
+            </p>
+          ) : (
+            <div className="divide-y divide-gray-100 dark:divide-gray-800">
+              {sentHistory.slice(0, 10).map((sent) => (
+                <div key={sent.id} className="flex items-center gap-3 py-2.5">
+                  {sent.status === "sent" ? (
+                    <CheckCircle2
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        sent.simulated
+                          ? "text-amber-500"
+                          : "text-green-500"
+                      )}
+                    />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+                      {sent.subject}
+                    </p>
+                    <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+                      {sent.campaignName} → {sent.to}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span
+                      className={cn(
+                        "inline-flex rounded-full px-2 py-0.5 text-xs font-medium",
+                        sent.status === "failed"
+                          ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+                          : sent.simulated
+                            ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+                            : "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
+                      )}
+                    >
+                      {sent.status === "failed"
+                        ? "Failed"
+                        : sent.simulated
+                          ? "Simulated"
+                          : "Sent"}
+                    </span>
+                    <p className="mt-0.5 text-[11px] text-gray-400 dark:text-gray-500">
+                      {new Date(sent.sentAt).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
         </>
       )}
     </div>
+
+      {/* ── Send test modal ── */}
+      {sendModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !sending && setSendModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-gray-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between">
+              <div>
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                  Send Test Email
+                </h3>
+                <p className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+                  {sendModal.name} — from{" "}
+                  <span className="font-medium text-gray-700 dark:text-gray-300">
+                    dropai-a17893ea@ctomail.io
+                  </span>
+                </p>
+              </div>
+              <button
+                onClick={() => setSendModal(null)}
+                disabled={sending}
+                className="rounded-lg p-1.5 text-gray-400 transition-colors hover:text-gray-600 disabled:opacity-40 dark:hover:text-gray-300"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">
+              Recipient Email
+            </label>
+            <input
+              type="email"
+              value={recipient}
+              onChange={(e) => setRecipient(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !sending) handleSendTest();
+              }}
+              placeholder="you@example.com"
+              autoFocus
+              className="mb-4 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
+            />
+
+            <div className="mb-5 rounded-lg bg-gray-50 p-3 text-xs text-gray-500 dark:bg-gray-700/50 dark:text-gray-400">
+              <p className="font-medium text-gray-700 dark:text-gray-300">
+                Subject: {sendModal.subject}
+              </p>
+              <p className="mt-1">
+                Template placeholders are filled with sample values for the test
+                send.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setSendModal(null)}
+                disabled={sending}
+                className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-40 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSendTest}
+                disabled={sending || !recipient.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              >
+                {sending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                {sending ? "Sending..." : "Send Test"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Toast ── */}
+      {toast && (
+        <div className="pointer-events-none fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-lg bg-gray-900 px-4 py-3 text-sm font-medium text-white shadow-lg dark:bg-gray-700">
+          {toast.type === "success" ? (
+            <CheckCircle2 className="h-4 w-4 text-green-400" />
+          ) : toast.type === "error" ? (
+            <AlertTriangle className="h-4 w-4 text-red-400" />
+          ) : (
+            <Inbox className="h-4 w-4 text-amber-400" />
+          )}
+          {toast.message}
+        </div>
+      )}
+    </>
   );
 }
